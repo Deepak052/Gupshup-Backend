@@ -4,12 +4,18 @@ import * as UserService from "../services/auth.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+};
+
 export const userLogin = asyncHandler(async (req, res) => {
   const { email } = req.body;
-  await UserService.sendOtpForLogin(email);
+  const result = await UserService.sendOtpForLogin(email);
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, null, "OTP sent for login"));
+    .json(new ApiResponse(httpStatus.OK, result, "OTP sent for login"));
 });
 
 export const otpVerify = asyncHandler(async (req, res) => {
@@ -22,6 +28,8 @@ export const otpVerify = asyncHandler(async (req, res) => {
   });
   return res
     .status(httpStatus.OK)
+    .cookie("accessToken", response.accessToken, cookieOptions)
+    .cookie("refreshToken", response.refreshToken, cookieOptions)
     .json(
       new ApiResponse(httpStatus.OK, response, "User logged in successfully")
     );
@@ -40,7 +48,7 @@ export const userSignupOtp = asyncHandler(async (req, res) => {
     throw new ApiError(httpStatus.BAD_REQUEST, "Last name is required");
   }
 
-  await UserService.sendOtpForSignup({
+  const result = await UserService.sendOtpForSignup({
     email,
     firstName,
     lastName,
@@ -50,7 +58,7 @@ export const userSignupOtp = asyncHandler(async (req, res) => {
   });
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, null, "OTP sent for signup"));
+    .json(new ApiResponse(httpStatus.OK, result, "OTP sent for signup"));
 });
 
 export const userSignupVerify = asyncHandler(async (req, res) => {
@@ -63,6 +71,8 @@ export const userSignupVerify = asyncHandler(async (req, res) => {
   });
   return res
     .status(httpStatus.CREATED)
+    .cookie("accessToken", response.accessToken, cookieOptions)
+    .cookie("refreshToken", response.refreshToken, cookieOptions)
     .json(
       new ApiResponse(
         httpStatus.CREATED,
@@ -77,5 +87,7 @@ export const logout = asyncHandler(async (req, res) => {
   await UserService.logoutUser(userId);
   return res
     .status(httpStatus.OK)
+    .clearCookie("accessToken", cookieOptions)
+    .clearCookie("refreshToken", cookieOptions)
     .json(new ApiResponse(httpStatus.OK, null, "Logged out successfully"));
 });

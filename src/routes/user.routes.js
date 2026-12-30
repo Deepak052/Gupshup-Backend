@@ -7,11 +7,14 @@ import { verifyJWT } from "../middlewares/users.auth.middleware.js";
 
 const router = Router();
 
-// get all users
-router.get("/get-all-users",verifyJWT, UserController.getAllUsersController);
+// get current logged-in user
+router.get("/me", verifyJWT, UserController.getCurrentUserController);
 
-//get user by id
-router.get("/get-user/:id",verifyJWT,UserController.getUserByIdController);
+// get all users
+router.get("/get-all-users", verifyJWT, UserController.getAllUsersController);
+
+// get user by id
+router.get("/get-user/:id", verifyJWT, UserController.getUserByIdController);
 
 // update user profile
 router.put("/profile", verifyJWT, UserController.updateUserProfileController);

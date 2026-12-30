@@ -34,7 +34,7 @@ app.use(
       // Allow all origins for development
       callback(null, true);
     },
-    methods: ["GET", "POST", "PUT", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true, // required for cookies/session
   })
 );
@@ -51,9 +51,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// ❤️ Health Check
+app.get("/api/v1/health", (req, res) => {
+  res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
 // 📦 Routes
 app.use("/api/v1/users", userRouter);
-app.use("/api/v1/chat", chatRoutes); // ✅ was written as `chatRouter` but imported as `chatRoutes`
+app.use("/api/v1/chat", chatRoutes);
 app.use("/api/v1/message", messageRoutes);
 app.use("/api/v1/upload", uploadRoutes);
 
@@ -64,11 +69,16 @@ app.use((req, res, next) => {
 
 // 🔥 Global Error Handler
 app.use((err, req, res, next) => {
+  const statusCode = err.statusCode || err.status || 500;
   logger.error(`${err.message} - ${req.method} ${req.url}`);
-  logger.error(err.stack);
-  res.status(err.status || 500).json({
+  if (statusCode >= 500) {
+    logger.error(err.stack);
+  }
+  res.status(statusCode).json({
+    success: false,
     message: err.message || "Internal Server Error",
-    status: err.status || 500,
+    status: statusCode,
+    statusCode,
   });
 });
 

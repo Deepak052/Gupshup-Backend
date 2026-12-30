@@ -2,10 +2,16 @@ import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import httpStatus from "http-status";
 
+const normalizeEmail = (email) => email.trim().toLowerCase();
+
 // Send OTP for LOGIN (user must exist)
 const sendOtpForLogin = async (email) => {
-  const user = await User.findOne({ email });
+  const normalizedEmail = normalizeEmail(email);
+  const user = await User.findOne({ email: normalizedEmail });
   if (!user) throw new ApiError(httpStatus.NOT_FOUND, "User does not exist");
+  if (user.status === "Blocked") {
+    throw new ApiError(httpStatus.FORBIDDEN, "Your account has been blocked");
+  }
 
   const otp = Math.floor(100000 + Math.random() * 900000); // Random 6-digit OTP
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
@@ -13,11 +19,11 @@ const sendOtpForLogin = async (email) => {
   await user.save();
 
   // TODO: Integrate with Email service to send OTP
-  console.log(`OTP for ${email}: ${otp}`); // For testing, log OTP (remove in production)
-  return {};
+  console.log(`OTP for ${normalizedEmail}: ${otp}`);
+  return process.env.NODE_ENV === "production" ? {} : { devOtp: String(otp) };
 };
 
-// Send OTP for SIGNUP (user must NOT exist)
+// Send OTP for SIGNUP (user must NOT already be verified)
 const sendOtpForSignup = async ({
   email,
   firstName,
@@ -26,36 +32,55 @@ const sendOtpForSignup = async ({
   gender,
   referredBy,
 }) => {
-  let user = await User.findOne({ email });
-  if (user) throw new ApiError(httpStatus.CONFLICT, "User already exists");
+  const normalizedEmail = normalizeEmail(email);
+  let user = await User.findOne({ email: normalizedEmail });
+  if (user && user.isVerified !== false) {
+    throw new ApiError(httpStatus.CONFLICT, "User already exists");
+  }
 
   const otp = Math.floor(100000 + Math.random() * 900000); // Random 6-digit OTP
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
-  user = new User({
-    email,
-    firstName,
-    lastName,
-    phone: phone || null,
-    gender: gender || "",
-    referredBy: referredBy || null,
-    otp: { code: otp, expiresAt },
-  });
-  await user.save();
+
+  if (user) {
+    // Allow re-requesting OTP for unverified signup
+    user.firstName = firstName;
+    user.lastName = lastName;
+    if (phone !== undefined) user.phone = phone || null;
+    if (gender !== undefined) user.gender = gender || "";
+    user.otp = { code: otp, expiresAt };
+    await user.save();
+  } else {
+    user = new User({
+      email: normalizedEmail,
+      firstName,
+      lastName,
+      phone: phone || null,
+      gender: gender || "",
+      referredBy: referredBy || null,
+      isVerified: false,
+      otp: { code: otp, expiresAt },
+    });
+    await user.save();
+  }
 
   // TODO: Integrate with Email service to send OTP
-  console.log(`OTP for ${email}: ${otp}`); // For testing, log OTP (remove in production)
-  return {};
+  console.log(`OTP for ${normalizedEmail}: ${otp}`);
+  return process.env.NODE_ENV === "production" ? {} : { devOtp: String(otp) };
 };
 
 // Verify OTP for LOGIN
 const verifyOtpAndLogin = async ({ email, otp, fcmToken, deviceId }) => {
-  const user = await User.findOne({ email });
+  const normalizedEmail = normalizeEmail(email);
+  const user = await User.findOne({ email: normalizedEmail });
   if (!user) throw new ApiError(httpStatus.NOT_FOUND, "User not found");
+  if (user.status === "Blocked") {
+    throw new ApiError(httpStatus.FORBIDDEN, "Your account has been blocked");
+  }
 
   const { code, expiresAt } = user.otp || {};
   if (!code || code !== Number(otp))
     throw new ApiError(httpStatus.UNAUTHORIZED, "Invalid OTP");
-  if (expiresAt < new Date())
+  if (!expiresAt || expiresAt < new Date())
     throw new ApiError(httpStatus.UNAUTHORIZED, "OTP expired");
 
   if (fcmToken) user.fcmToken = fcmToken;
@@ -65,6 +90,7 @@ const verifyOtpAndLogin = async ({ email, otp, fcmToken, deviceId }) => {
   const refreshToken = user.generateRefreshToken();
   user.accessToken = accessToken;
   user.refreshToken = refreshToken;
+  user.isVerified = true;
   user.otp = { code: null, expiresAt: null }; // Clear OTP
   await user.save();
 
@@ -76,7 +102,8 @@ const verifyOtpAndLogin = async ({ email, otp, fcmToken, deviceId }) => {
 
 // Signup after verifying OTP
 const userSignup = async ({ email, otp, fcmToken, deviceId }) => {
-  const user = await User.findOne({ email });
+  const normalizedEmail = normalizeEmail(email);
+  const user = await User.findOne({ email: normalizedEmail });
   if (!user)
     throw new ApiError(
       httpStatus.NOT_FOUND,
@@ -86,7 +113,7 @@ const userSignup = async ({ email, otp, fcmToken, deviceId }) => {
   const { code, expiresAt } = user.otp || {};
   if (!code || code !== Number(otp))
     throw new ApiError(httpStatus.UNAUTHORIZED, "Invalid OTP");
-  if (expiresAt < new Date())
+  if (!expiresAt || expiresAt < new Date())
     throw new ApiError(httpStatus.UNAUTHORIZED, "OTP expired");
 
   if (fcmToken) user.fcmToken = fcmToken;
@@ -96,6 +123,7 @@ const userSignup = async ({ email, otp, fcmToken, deviceId }) => {
   const refreshToken = user.generateRefreshToken();
   user.accessToken = accessToken;
   user.refreshToken = refreshToken;
+  user.isVerified = true;
   user.otp = { code: null, expiresAt: null }; // Clear OTP
   await user.save();
 

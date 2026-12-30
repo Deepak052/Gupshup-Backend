@@ -100,6 +100,10 @@ const userSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    isVerified: {
+      type: Boolean,
+      default: true,
+    },
     status: {
       type: String,
       enum: ["Active", "Blocked"],

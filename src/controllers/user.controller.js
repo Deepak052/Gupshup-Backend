@@ -12,6 +12,15 @@ export const getAllUsersController = asyncHandler(async (req, res) => {
     .json(new ApiResponse(httpStatus.OK, users, "Users fetched successfully"));
 });
 
+// Get current authenticated user
+export const getCurrentUserController = asyncHandler(async (req, res) => {
+  const user = await UserService.getCurrentUserService(req.user._id);
+
+  res
+    .status(httpStatus.OK)
+    .json(new ApiResponse(httpStatus.OK, user, "Current user fetched successfully"));
+});
+
 // Get user by ID
 export const getUserByIdController = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -24,14 +33,15 @@ export const getUserByIdController = asyncHandler(async (req, res) => {
 });
 
 export const updateUserProfileController = asyncHandler(async (req, res) => {
-  const { firstName, lastName, avatar, statusMessage } = req.body;
+  const { firstName, lastName, avatar, statusMessage, phone } = req.body;
   const userId = req.user._id;
 
   const updateData = {};
-  if (firstName) updateData.firstName = firstName;
-  if (lastName) updateData.lastName = lastName;
-  if (avatar) updateData.avatar = avatar;
-  if (statusMessage) updateData.statusMessage = statusMessage;
+  if (firstName !== undefined) updateData.firstName = firstName.trim();
+  if (lastName !== undefined) updateData.lastName = lastName.trim();
+  if (avatar !== undefined) updateData.avatar = avatar;
+  if (statusMessage !== undefined) updateData.statusMessage = statusMessage;
+  if (phone !== undefined) updateData.phone = phone;
 
   const updatedUser = await UserService.updateUserProfileService(userId, updateData);
 

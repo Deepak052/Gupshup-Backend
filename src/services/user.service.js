@@ -3,30 +3,46 @@ import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import httpStatus from "http-status";
 
-//get all users
+//get all users (exclude unverified signups)
 export const getAllUsersService = async () => {
-  const users = await User.find().select("firstName lastName avatar _id");
+  const users = await User.find({ isVerified: { $ne: false } }).select(
+    "firstName lastName email phone avatar statusMessage status _id"
+  );
 
-  if (!users || users.length === 0) {
-    throw new ApiError(httpStatus.NOT_FOUND, "No user found");
-  }
-
-  return users;
+  return users || [];
 };
 
-//get user by id
-export const getUserByIdService=async(id)=>{
+//get current logged-in user (full safe profile)
+export const getCurrentUserService = async (id) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user ID format");
   }
 
-const user = await User.findById(id).select("firstName lastName avatar _id");
+  const user = await User.findById(id)
+    .select("-otp -refreshToken -accessToken")
+    .populate("blockedUsers", "firstName lastName email avatar _id");
 
-if(!user){
-  throw new ApiError(httpStatus.NOT_FOUND,"user not found")
-}
-return user;
-}
+  if (!user) {
+    throw new ApiError(httpStatus.NOT_FOUND, "User not found");
+  }
+  return user;
+};
+
+//get user by id
+export const getUserByIdService = async (id) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user ID format");
+  }
+
+  const user = await User.findById(id).select(
+    "firstName lastName email phone avatar statusMessage theme notificationPreferences blockedUsers status _id"
+  );
+
+  if (!user) {
+    throw new ApiError(httpStatus.NOT_FOUND, "User not found");
+  }
+  return user;
+};
 
 export const updateUserProfileService = async (userId, updateData) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
@@ -65,6 +81,9 @@ export const updateUserSettingsService = async (userId, settingsData) => {
 };
 
 export const blockUserService = async (userId, targetUserId) => {
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid target user ID format");
+  }
   if (userId.toString() === targetUserId.toString()) {
     throw new ApiError(httpStatus.BAD_REQUEST, "You cannot block yourself");
   }
@@ -72,20 +91,26 @@ export const blockUserService = async (userId, targetUserId) => {
     userId,
     { $addToSet: { blockedUsers: targetUserId } },
     { new: true }
-  );
+  ).select("-otp -refreshToken -accessToken");
   return user;
 };
 
 export const unblockUserService = async (userId, targetUserId) => {
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid target user ID format");
+  }
   const user = await User.findByIdAndUpdate(
     userId,
     { $pull: { blockedUsers: targetUserId } },
     { new: true }
-  );
+  ).select("-otp -refreshToken -accessToken");
   return user;
 };
 
 export const reportUserService = async (userId, targetUserId) => {
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid target user ID format");
+  }
   if (userId.toString() === targetUserId.toString()) {
     throw new ApiError(httpStatus.BAD_REQUEST, "You cannot report yourself");
   }
@@ -93,6 +118,6 @@ export const reportUserService = async (userId, targetUserId) => {
     userId,
     { $addToSet: { reportedUsers: targetUserId } },
     { new: true }
-  );
+  ).select("-otp -refreshToken -accessToken");
   return user;
 };

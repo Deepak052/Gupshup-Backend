@@ -28,6 +28,9 @@ const startServer = async () => {
       },
     });
 
+    // Attach io instance to Express app so controllers can emit events
+    app.set("io", io);
+
     // Socket events
     socketHandler(io); // setup all your socket listeners in separate file
 
