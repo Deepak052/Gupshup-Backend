@@ -13,14 +13,14 @@ const sendOtpForLogin = async (email) => {
     throw new ApiError(httpStatus.FORBIDDEN, "Your account has been blocked");
   }
 
-  const otp = Math.floor(100000 + Math.random() * 900000); // Random 6-digit OTP
+  const otp = 123456; // Temporary static OTP until email service is configured
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
   user.otp = { code: otp, expiresAt };
   await user.save();
 
   // TODO: Integrate with Email service to send OTP
   console.log(`OTP for ${normalizedEmail}: ${otp}`);
-  return process.env.NODE_ENV === "production" ? {} : { devOtp: String(otp) };
+  return {};
 };
 
 // Send OTP for SIGNUP (user must NOT already be verified)
@@ -38,7 +38,7 @@ const sendOtpForSignup = async ({
     throw new ApiError(httpStatus.CONFLICT, "User already exists");
   }
 
-  const otp = Math.floor(100000 + Math.random() * 900000); // Random 6-digit OTP
+  const otp = 123456; // Temporary static OTP until email service is configured
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
 
   if (user) {
@@ -65,7 +65,7 @@ const sendOtpForSignup = async ({
 
   // TODO: Integrate with Email service to send OTP
   console.log(`OTP for ${normalizedEmail}: ${otp}`);
-  return process.env.NODE_ENV === "production" ? {} : { devOtp: String(otp) };
+  return {};
 };
 
 // Verify OTP for LOGIN
